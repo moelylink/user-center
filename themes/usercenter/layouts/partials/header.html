@@ -18,11 +18,14 @@
     <link href="https://fonts.cat.net/icon?family=Material+Icons+Round" rel="stylesheet">
     <link href="https://fonts.cat.net/css2?family=Roboto:wght@400;500;700&family=Outfit:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ absURL "css/common.css"}}">
-    {{ if eq .Layout "login" }}    
-        <link rel="stylesheet" href="{{ absURL "css/login.css"}}">
+    {{- $commonCss := resources.Get "css/common.css" | resources.Minify | resources.Fingerprint -}}
+    <link rel="stylesheet" href="{{ $commonCss.Permalink }}">
+    {{ if eq .Layout "login" }}
+        {{- $loginCss := resources.Get "css/login.css" | resources.Minify | resources.Fingerprint -}}
+        <link rel="stylesheet" href="{{ $loginCss.Permalink }}">
     {{ else }}
-        <link rel="stylesheet" href="{{ absURL "css/user.css"}}">
+        {{- $userCss := resources.Get "css/user.css" | resources.Minify | resources.Fingerprint -}}
+        <link rel="stylesheet" href="{{ $userCss.Permalink }}">
     {{ end }}
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0"></script>
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>

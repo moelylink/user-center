@@ -50,7 +50,9 @@
         </div>
     </div>
 
-    <script src="{{ absURL "js/common.js"}}"></script>
-    <script src="{{ absURL "js/anime.js"}}"></script>
+    {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
+    {{- $animeJs := resources.Get "js/anime.js" | resources.Minify | resources.Fingerprint -}}
+    <script src="{{ $commonJs.Permalink }}"></script>
+    <script src="{{ $animeJs.Permalink }}"></script>
 </body>
 </html>

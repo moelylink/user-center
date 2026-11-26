@@ -52,7 +52,9 @@
         </div>
     </main>
 
-    <script src="{{ absURL "js/common.js"}}"></script>
-    <script src="{{ absURL "js/message.js"}}"></script>
+    {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
+    {{- $messageJs := resources.Get "js/message.js" | resources.Minify | resources.Fingerprint -}}
+    <script src="{{ $commonJs.Permalink }}"></script>
+    <script src="{{ $messageJs.Permalink }}"></script>
 </body>
 </html>

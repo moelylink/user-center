@@ -4,7 +4,8 @@
     <!-- 仅保留验证组件本身，彻底去掉多余的网页端边框和标题 -->
     <div id="captcha-widget-container" style="display: inline-block; min-height: 65px;"></div>
 
-    <script src="{{ absURL "js/common.js" }}"></script>
+    {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
+    <script src="{{ $commonJs.Permalink }}"></script>
     <script type="text/javascript">
         let retries = 0;
         function initTurnstile() {

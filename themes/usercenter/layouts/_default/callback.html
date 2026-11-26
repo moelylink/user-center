@@ -6,27 +6,96 @@
     <title>正在跳转...</title>
     <link rel="shortcut icon" href="{{ $.Site.Params.images.favicon }}">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0"></script>
-    <script src="{{ absURL "js/common.js"}}"></script> 
+    {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
+    <script src="{{ $commonJs.Permalink }}"></script>
 </head>
 <body>
     正在跳转，请稍候...
     <script type="text/javascript">
         let redirected = false;
-        const doRedirect = () => {
+        let activeSession = null;
+
+        function isLoopbackCallback(value) {
+            try {
+                const url = new URL(value);
+                return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/callback';
+            } catch {
+                return false;
+            }
+        }
+
+        function isAllowedRedirect(value) {
+            if (value.startsWith('/')) return true;
+            try {
+                const url = new URL(value);
+                if (url.protocol === 'https:' && (url.hostname === 'moely.link' || url.hostname.endsWith('.moely.link'))) {
+                    return true;
+                }
+                return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+            } catch {
+                return false;
+            }
+        }
+
+        const sendToDesktop = async (redirectUrl, session) => {
+            try {
+                const res = await fetch(redirectUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        access_token: session.access_token,
+                        refresh_token: session.refresh_token
+                    })
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                document.body.textContent = '登录授权成功，请返回「萌哩壁纸」客户端（可关闭此页面）。';
+            } catch (err) {
+                console.error('Desktop callback failed:', err);
+                document.body.textContent = '授权回传失败，请确认「萌哩壁纸」正在运行后重试。';
+            }
+        };
+
+        const doRedirect = async (session = activeSession) => {
             if (redirected) return;
             redirected = true;
             const params = new URLSearchParams(window.location.search);
             const redirect = params.get('redirect');
             if (redirect) {
                 if (redirect.startsWith('moely://')) {
+                    let targetUrl = redirect;
+                    let currentSession = session;
+                    if (!currentSession && typeof client !== 'undefined') {
+                        const { data } = await client.auth.getSession();
+                        currentSession = data?.session || null;
+                    }
+                    if (window.location.hash && window.location.hash.includes('access_token')) {
+                        targetUrl = redirect + window.location.hash;
+                    } else if (!redirect.includes('access_token') && currentSession?.access_token && currentSession?.refresh_token) {
+                        targetUrl = `${redirect}#access_token=${currentSession.access_token}&refresh_token=${currentSession.refresh_token}`;
+                    } else if (window.location.hash) {
+                        targetUrl = redirect + window.location.hash;
+                    }
                     if (typeof window.redirectToApp === 'function') {
-                        window.redirectToApp(redirect + window.location.hash);
+                        window.redirectToApp(targetUrl);
                     } else {
-                        window.location.href = redirect + window.location.hash;
+                        window.location.href = targetUrl;
                     }
                     return;
                 }
-                if (redirect.includes('moely.link') || redirect.startsWith('/') || redirect.includes('localhost') || redirect.includes('127.0.0.1')) {
+                if (isLoopbackCallback(redirect)) {
+                    let currentSession = session;
+                    if (!currentSession && typeof client !== 'undefined') {
+                        const { data } = await client.auth.getSession();
+                        currentSession = data?.session || null;
+                    }
+                    if (currentSession?.access_token && currentSession?.refresh_token) {
+                        await sendToDesktop(redirect, currentSession);
+                    } else {
+                        document.body.textContent = '未获取到有效登录会话，请重新登录后重试。';
+                    }
+                    return;
+                }
+                if (isAllowedRedirect(redirect)) {
                     window.location.href = redirect;
                     return;
                 }
@@ -43,9 +112,10 @@
             
             client.auth.onAuthStateChange((event, session) => {
                 console.log("Callback Auth Event:", event);
+                if (session) activeSession = session;
                 if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
                     if (session) {
-                        doRedirect();
+                        doRedirect(session);
                     }
                 }
             });

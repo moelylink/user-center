@@ -432,9 +432,11 @@ window.redirectToApp = function(deepLinkUrl) {
             <span>正在唤起 App...</span>
         </div>
         <div class="redirect-subtitle">
-            如果您的 App 没有被自动唤起，请点击 <a href="${deepLinkUrl}" class="redirect-link" id="manual-redirect-btn">此处</a> 手动跳转。
+            如果您的 App 没有被自动唤起，请点击 <a class="redirect-link" id="manual-redirect-btn">此处</a> 手动跳转。
         </div>
     `;
+    const manualBtn = card.querySelector('#manual-redirect-btn');
+    if (manualBtn) manualBtn.href = deepLinkUrl;
     
     overlay.appendChild(card);
     document.body.appendChild(overlay);
@@ -453,8 +455,13 @@ window.redirectToApp = function(deepLinkUrl) {
     // 4. 仅在浏览器本地物理擦除 Cookie 与 LocalStorage 会话缓存 (绝对不请求服务器，以保持服务端 Session 依然有效！)
     // 这样既能实现网页端彻底登出，避免多端 RTR 刷新冲突，又完美保留了服务端的 Session，确保 App 能 100% 成功导入！
     try {
-        const cookieKey = 'sb-fefckqwvcvuadiixvhns-auth-token';
-        document.cookie = `${cookieKey}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;domain=.moely.link;path=/;SameSite=Lax;Secure`;
+        const cookiePrefix = 'sb-fefckqwvcvuadiixvhns-auth-token';
+        document.cookie.split(';').forEach(entry => {
+            const name = entry.split('=')[0].trim();
+            if (name === cookiePrefix || name.startsWith(`${cookiePrefix}.`)) {
+                document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;domain=.moely.link;path=/;SameSite=Lax;Secure`;
+            }
+        });
         Object.keys(localStorage).forEach(key => {
             if (key.startsWith('sb-') && key.endsWith('-auth-token')) {
                 localStorage.removeItem(key);

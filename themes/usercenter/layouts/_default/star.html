@@ -59,7 +59,9 @@
         </div>
     </div>
 
-    <script src="{{ absURL "js/common.js"}}"></script>
-    <script src="{{ absURL "js/star.js"}}"></script>
+    {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
+    {{- $starJs := resources.Get "js/star.js" | resources.Minify | resources.Fingerprint -}}
+    <script src="{{ $commonJs.Permalink }}"></script>
+    <script src="{{ $starJs.Permalink }}"></script>
 </body>
 </html>

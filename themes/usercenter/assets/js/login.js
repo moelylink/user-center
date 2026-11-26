@@ -41,13 +41,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         newPwdConfirm: document.getElementById('new-password-confirm')
     };
 
+    function isLoopbackRedirect(value) {
+        try {
+            const url = new URL(value);
+            return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/callback';
+        } catch {
+            return false;
+        }
+    }
+
     // 获取重定向 URL
     function getRedirectUrl() {
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get('redirect');
         if (redirect) {
             if (redirect.startsWith('moely://')) return redirect;
-            if (redirect.includes('moely.link')) return "https://user.moely.link/callback/?redirect=" + redirect;
+            if (isLoopbackRedirect(redirect)) return "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
+            if (redirect.includes('moely.link')) return "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
             if (redirect.startsWith('/')) return "https://user.moely.link" + redirect;
         }
         return 'https://user.moely.link/';
@@ -139,8 +149,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // 情况 2: 捕获到 SIGNED_IN 事件 (Supabase 恢复链接或新登录成功)
-        if (event === 'SIGNED_IN') {
+        // 情况 2: 捕获到 SIGNED_IN 或已登录的桌面端授权请求
+        const rawRedirect = new URLSearchParams(window.location.search).get('redirect');
+        const shouldAutoAuthorizeDesktop = event === 'INITIAL_SESSION' && session && !isRecoveryFlow && isLoopbackRedirect(rawRedirect);
+
+        if (event === 'SIGNED_IN' || shouldAutoAuthorizeDesktop) {
             // >>> 关键修改：检查我们在页面加载初期捕获的变量 <<<
             if (isRecoveryFlow) {
                 console.log("拦截自动跳转，进入重置密码界面");
