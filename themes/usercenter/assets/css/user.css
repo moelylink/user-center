@@ -90,10 +90,15 @@ body { background: var(--bg-color); min-height: 100vh; min-height: 100dvh; }
 .delete-btn { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; background: rgba(255,255,255,0.9); border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; border: none; color: #ff4d4f; transform: scale(0.8); opacity: 0; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
 .grid-item:hover .delete-btn { opacity: 1; transform: scale(1); }
 .delete-btn:hover { background: #ff4d4f; color: #fff; }
-.state-container { text-align: center; padding: 60px 0; color: var(--text-secondary); }
+.state-container { text-align: center; padding: 60px 16px; color: var(--text-secondary); }
 .spinner { width: 40px; height: 40px; border: 3px solid rgba(0,0,0,0.1); border-radius: 50%; border-top-color: var(--primary-color); animation: spin 1s ease-in-out infinite; margin: 0 auto 16px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .empty-icon { font-size: 64px; margin-bottom: 16px; opacity: 0.5; }
+.state-container .empty-title { font-size: 18px; font-weight: 600; color: var(--text-color); margin: 0 0 8px; }
+.state-container .empty-desc { font-size: 14px; color: var(--text-secondary); max-width: 420px; margin: 0 auto 24px; line-height: 1.6; }
+.state-container .empty-action-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-weight: 500; transition: background 0.2s, transform 0.2s; }
+.state-container .empty-action-btn:hover { transform: translateY(-1px); }
+.state-container .empty-action-btn .material-icons-round { font-size: 18px; }
 .hidden { display: none !important; }
 
 /* 分页容器：悬浮玻璃拟态设计 */
