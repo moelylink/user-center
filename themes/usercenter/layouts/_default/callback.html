@@ -144,6 +144,7 @@
         let activeSession = null;
 
         const initialParams = new URLSearchParams(window.location.search);
+        const initialHashParams = new URLSearchParams(window.location.hash.substring(1));
         const initialRedirect = initialParams.get('redirect') || '';
         const initialState = initialParams.get('state') || (() => {
             try {
@@ -154,9 +155,10 @@
             }
         })();
 
-        // 立即清理地址栏中的敏感参数（state / code / #access_token）
-        if (window.history && window.history.replaceState) {
-            window.history.replaceState({}, document.title, window.location.pathname);
+        function scrubSensitiveUrlParams() {
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
         }
 
         function isLoopbackCallback(value) {
@@ -373,6 +375,7 @@
         const doRedirect = async (session = activeSession) => {
             if (handled) return;
             handled = true;
+            scrubSensitiveUrlParams();
 
             if (initialRedirect) {
                 const isMobile = isAllowedMoelyRedirect(initialRedirect);
@@ -400,10 +403,9 @@
         };
 
         if (typeof client !== 'undefined') {
-            const hashParams = new URLSearchParams(window.location.hash.substring(1));
             const hasCode = initialParams.has('code');
-            const hasToken = hashParams.has('access_token') || hashParams.has('id_token');
-            const hasError = initialParams.has('error') || hashParams.has('error') || initialParams.has('error_description') || hashParams.has('error_description');
+            const hasToken = initialHashParams.has('access_token') || initialHashParams.has('id_token');
+            const hasError = initialParams.has('error') || initialHashParams.has('error') || initialParams.has('error_description') || initialHashParams.has('error_description');
 
             client.auth.onAuthStateChange((event, session) => {
                 console.log("Callback Auth Event:", event);
@@ -416,7 +418,8 @@
             });
 
             if (hasError) {
-                const errorMsg = initialParams.get('error_description') || hashParams.get('error_description') || '登录失败，请稍后重试';
+                const errorMsg = initialParams.get('error_description') || initialHashParams.get('error_description') || '登录失败，请稍后重试';
+                scrubSensitiveUrlParams();
                 alert(decodeURIComponent(errorMsg));
                 window.location.href = '/login/';
             } else if (!hasCode && !hasToken) {
