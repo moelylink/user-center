@@ -7,7 +7,10 @@ const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS
 const rootDomainStorage = {
     getItem: (key) => {
         const name = key + "=";
-        const decodedCookie = decodeURIComponent(document.cookie);
+        let decodedCookie = document.cookie;
+        try {
+            decodedCookie = decodeURIComponent(document.cookie);
+        } catch (_) {}
         const ca = decodedCookie.split(';');
         for (let i = 0; i < ca.length; i++) {
             let c = ca[i];
@@ -294,19 +297,27 @@ function isLoopbackCallback(value) {
     }
 }
 
+function isAllowedMoelyDeepLink(value) {
+    if (!value || typeof value !== 'string') return false;
+    try {
+        const parsed = new URL(value);
+        return parsed.protocol === 'moely:' && parsed.hostname === 'auth-callback' && !parsed.hash;
+    } catch {
+        return false;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     AppLayout.init();
 
-    // 自动检测是否存在深度链接或桌面端环回回调与登录态，若有则自动唤起 App 或回传令牌
+    // 若当前不在 /callback/ 确认页，且存在已登录态与合法客户端回调参数，则统一转入 /callback/ 确认页（由用户确认并加密回传）
     try {
+        if (window.location.pathname.includes('/callback')) return;
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get('redirect');
-        const isAppDeepLink = Boolean(redirect && redirect.startsWith('moely://'));
-        const isDesktopCallback = Boolean(
-            redirect &&
-            isLoopbackCallback(redirect) &&
-            !window.location.pathname.includes('/callback')
-        );
+        const state = params.get('state');
+        const isAppDeepLink = Boolean(redirect && isAllowedMoelyDeepLink(redirect));
+        const isDesktopCallback = Boolean(redirect && isLoopbackCallback(redirect));
         if (isAppDeepLink || isDesktopCallback) {
             const { data: { session } } = await client.auth.getSession();
             if (session) {
@@ -325,23 +336,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     return;
                 }
 
-                if (isDesktopCallback) {
-                    window.location.href = `${window.location.origin}/callback/?redirect=${encodeURIComponent(redirect)}`;
-                    return;
+                let callbackUrl = `${window.location.origin}/callback/?redirect=${encodeURIComponent(redirect)}`;
+                if (state) {
+                    callbackUrl += `&state=${encodeURIComponent(state)}`;
                 }
-
-                let targetUrl = redirect;
-                // 如果 hash 里没有 token，则手动拼接当前 session 中的 token
-                if (!window.location.hash.includes('access_token') && !targetUrl.includes('access_token')) {
-                    targetUrl = targetUrl + `#access_token=${session.access_token}&refresh_token=${session.refresh_token}`;
-                } else if (window.location.hash) {
-                    targetUrl = targetUrl + window.location.hash;
-                }
-                if (typeof window.redirectToApp === 'function') {
-                    window.redirectToApp(targetUrl);
-                } else {
-                    window.location.href = targetUrl;
-                }
+                window.location.href = callbackUrl;
             }
         }
     } catch (e) {

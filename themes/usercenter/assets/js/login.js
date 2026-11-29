@@ -65,18 +65,26 @@ document.addEventListener('DOMContentLoaded', async () => {
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get('redirect');
         const state = params.get('state');
+        const origin = window.location.origin;
         if (redirect) {
             if (isAllowedMoelyRedirect(redirect) || isLoopbackRedirect(redirect)) {
-                let callbackUrl = "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
+                let callbackUrl = `${origin}/callback/?redirect=${encodeURIComponent(redirect)}`;
                 if (state) {
-                    callbackUrl += "&state=" + encodeURIComponent(state);
+                    callbackUrl += `&state=${encodeURIComponent(state)}`;
                 }
                 return callbackUrl;
             }
-            if (redirect.includes('moely.link')) return "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
-            if (redirect.startsWith('/')) return "https://user.moely.link" + redirect;
+            try {
+                const parsed = new URL(redirect);
+                if (parsed.protocol === 'https:' && (parsed.hostname === 'moely.link' || parsed.hostname.endsWith('.moely.link'))) {
+                    return `${origin}/callback/?redirect=${encodeURIComponent(redirect)}`;
+                }
+            } catch (_) {}
+            if (redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/\\')) {
+                return origin + redirect;
+            }
         }
-        return 'https://user.moely.link/';
+        return `${origin}/`;
     }
 
     // 设置按钮加载中状态（转圈动画）
@@ -169,7 +177,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const rawRedirect = new URLSearchParams(window.location.search).get('redirect');
         const shouldAutoAuthorizeDesktop = event === 'INITIAL_SESSION' && session && !isRecoveryFlow && isLoopbackRedirect(rawRedirect);
 
-        if (event === 'SIGNED_IN' || shouldAutoAuthorizeDesktop) {
+        if (event === 'SIGNED_IN') {
             // >>> 关键修改：检查我们在页面加载初期捕获的变量 <<<
             if (isRecoveryFlow) {
                 console.log("拦截自动跳转，进入重置密码界面");
@@ -491,7 +499,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const provider = e.currentTarget.getAttribute('data-provider');
             try {
                 const token = await executeCaptcha();
-                await client.auth.signInWithOAuth({
+                const { error } = await client.auth.signInWithOAuth({
                     provider: provider,
                     options: { 
                         captchaToken: token, 
@@ -499,6 +507,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         scopes: provider === 'azure' ? 'openid profile email' : undefined
                     }
                 });
+                if (error) throw error;
             } catch (err) { if (err !== 'Captcha closed') Notifications.show(err.message, 'error'); }
         });
     });

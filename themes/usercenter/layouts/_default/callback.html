@@ -320,6 +320,12 @@
         };
 
         const showWebRedirectNotice = (session, targetUrl) => {
+            if (!session?.access_token) {
+                const loginFallback = new URL('/login/', window.location.origin);
+                loginFallback.searchParams.set('redirect', targetUrl);
+                window.location.href = loginFallback.toString();
+                return;
+            }
             document.getElementById('loading-view').classList.add('hidden');
             document.getElementById('confirm-view').classList.remove('hidden');
 
@@ -420,14 +426,24 @@
             if (hasError) {
                 const errorMsg = initialParams.get('error_description') || initialHashParams.get('error_description') || '登录失败，请稍后重试';
                 scrubSensitiveUrlParams();
-                alert(decodeURIComponent(errorMsg));
-                window.location.href = '/login/';
+                alert(errorMsg);
+                const loginUrl = new URL('/login/', window.location.origin);
+                if (initialRedirect) loginUrl.searchParams.set('redirect', initialRedirect);
+                if (initialState) loginUrl.searchParams.set('state', initialState);
+                window.location.href = loginUrl.toString();
             } else if (!hasCode && !hasToken) {
                 doRedirect();
             } else {
                 setTimeout(() => {
-                    if (!handled) doRedirect();
-                }, 4000);
+                    if (!handled && activeSession) {
+                        doRedirect(activeSession);
+                    } else if (!handled) {
+                        const loadingTitle = document.querySelector('#loading-view .auth-header h2');
+                        const loadingSub = document.querySelector('#loading-view .auth-header p');
+                        if (loadingTitle) loadingTitle.textContent = '登录验证超时';
+                        if (loadingSub) loadingSub.textContent = '未能及时获取到登录会话，请返回重试。';
+                    }
+                }, 10000);
             }
         } else {
             doRedirect();

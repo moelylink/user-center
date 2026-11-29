@@ -184,7 +184,7 @@ body { background: var(--bg-color); min-height: 100vh; min-height: 100dvh; }
 .btn-danger { background: #ff4d4f; color: #fff; border: none; padding: 8px 24px; border-radius: 8px; cursor: pointer; }
 
 /* 私信页面 (Chat) */
-.chat-wrapper { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+.chat-wrapper { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 .chat-container { flex: 1; display: flex; background: var(--card-bg); border-radius: 16px; box-shadow: 0 4px 12px var(--shadow-color); overflow: hidden; border: 1px solid var(--border-color); height: 100%; }
 .contact-pane { width: 300px; border-right: 1px solid var(--border-color); display: flex; flex-direction: column; background: rgba(255,255,255,0.5); }
 [data-theme="dark"] .contact-pane { background: rgba(0,0,0,0.2); }
