@@ -285,14 +285,29 @@ const AppLayout = {
     }
 };
 
+function isLoopbackCallback(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.pathname === '/callback';
+    } catch {
+        return false;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     AppLayout.init();
 
-    // 自动检测是否存在深度链接重定向与登录态，若有则自动唤起 App
+    // 自动检测是否存在深度链接或桌面端环回回调与登录态，若有则自动唤起 App 或回传令牌
     try {
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get('redirect');
-        if (redirect && redirect.startsWith('moely://')) {
+        const isAppDeepLink = Boolean(redirect && redirect.startsWith('moely://'));
+        const isDesktopCallback = Boolean(
+            redirect &&
+            isLoopbackCallback(redirect) &&
+            !window.location.pathname.includes('/callback')
+        );
+        if (isAppDeepLink || isDesktopCallback) {
             const { data: { session } } = await client.auth.getSession();
             if (session) {
                 // 关键安全校验：向 Supabase 校验当前会话是否在服务端真实存在
@@ -307,6 +322,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (window.location.pathname.includes('/login/')) {
                         window.location.reload();
                     }
+                    return;
+                }
+
+                if (isDesktopCallback) {
+                    window.location.href = `${window.location.origin}/callback/?redirect=${encodeURIComponent(redirect)}`;
                     return;
                 }
 

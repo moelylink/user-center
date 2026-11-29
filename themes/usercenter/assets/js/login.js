@@ -50,13 +50,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    function isAllowedMoelyRedirect(value) {
+        if (!value || typeof value !== 'string') return false;
+        try {
+            const parsed = new URL(value);
+            return parsed.protocol === 'moely:' && parsed.hostname === 'auth-callback' && !parsed.hash;
+        } catch (_) {
+            return false;
+        }
+    }
+
     // 获取重定向 URL
     function getRedirectUrl() {
         const params = new URLSearchParams(window.location.search);
         const redirect = params.get('redirect');
+        const state = params.get('state');
         if (redirect) {
-            if (redirect.startsWith('moely://')) return redirect;
-            if (isLoopbackRedirect(redirect)) return "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
+            if (isAllowedMoelyRedirect(redirect) || isLoopbackRedirect(redirect)) {
+                let callbackUrl = "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
+                if (state) {
+                    callbackUrl += "&state=" + encodeURIComponent(state);
+                }
+                return callbackUrl;
+            }
             if (redirect.includes('moely.link')) return "https://user.moely.link/callback/?redirect=" + encodeURIComponent(redirect);
             if (redirect.startsWith('/')) return "https://user.moely.link" + redirect;
         }
@@ -164,17 +180,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     Notifications.show('请设置您的新密码', 'info');
                 }
             } else {
-                // 只有在【非】重置模式下，才执行自动跳转
+                // 只有在【非】重置模式下，才执行自动跳转（客户端回调统一经 /callback/ 确认页）
                 setTimeout(() => {
-                    let targetUrl = getRedirectUrl();
-                    if (targetUrl.startsWith('moely://') && session) {
-                        targetUrl = targetUrl + `#access_token=${session.access_token}&refresh_token=${session.refresh_token}`;
-                    }
-                    if (typeof window.redirectToApp === 'function' && targetUrl.startsWith('moely://')) {
-                        window.redirectToApp(targetUrl);
-                    } else {
-                        window.location.href = targetUrl;
-                    }
+                    window.location.href = getRedirectUrl();
                 }, 500);
             }
         }

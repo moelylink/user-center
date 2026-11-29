@@ -2,18 +2,162 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name=robots content="noindex, nofollow">
-    <title>正在跳转...</title>
-    <link rel="shortcut icon" href="{{ $.Site.Params.images.favicon }}">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge, chrome=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow">
+    <title>授权登录确认 - {{ .Site.Title }}</title>
+    <link rel="icon" type="image/png" href="{{ absURL $.Site.Params.images.favicon }}">
+    <link href="https://fonts.cat.net/icon?family=Material+Icons+Round" rel="stylesheet">
+    <link href="https://fonts.cat.net/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    {{- $commonCss := resources.Get "css/common.css" | resources.Minify | resources.Fingerprint -}}
+    <link rel="stylesheet" href="{{ $commonCss.Permalink }}">
+    {{- $loginCss := resources.Get "css/login.css" | resources.Minify | resources.Fingerprint -}}
+    <link rel="stylesheet" href="{{ $loginCss.Permalink }}">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0"></script>
     {{- $commonJs := resources.Get "js/common.js" | resources.Minify | resources.Fingerprint -}}
     <script src="{{ $commonJs.Permalink }}"></script>
+    <style>
+        .auth-card .callback-chip-wrap {
+            display: flex;
+            justify-content: center;
+        }
+        .auth-card .callback-chip-wrap .user-chip {
+            cursor: default;
+            margin-bottom: 20px;
+        }
+        .auth-card .callback-chip-wrap .user-chip:hover {
+            background-color: transparent;
+        }
+        .auth-card .callback-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 152, 0, 0.32);
+            background: rgba(255, 152, 0, 0.08);
+            color: #9a5b00;
+            font-size: 13px;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+        [data-theme="dark"] .auth-card .callback-notice {
+            border-color: rgba(255, 196, 107, 0.28);
+            background: rgba(255, 152, 0, 0.10);
+            color: #ffc46b;
+        }
+        .auth-card .callback-notice.info {
+            border-color: rgba(26, 115, 232, 0.28);
+            background: rgba(26, 115, 232, 0.08);
+            color: var(--primary-color);
+        }
+        [data-theme="dark"] .auth-card .callback-notice.info {
+            border-color: rgba(138, 180, 248, 0.28);
+            background: rgba(138, 180, 248, 0.10);
+            color: var(--primary-color);
+        }
+        .auth-card .callback-notice .material-icons-round {
+            font-size: 18px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .auth-card .callback-status {
+            min-height: 20px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .auth-card .callback-status.error {
+            color: #d93025;
+        }
+        [data-theme="dark"] .auth-card .callback-status.error {
+            color: #f28b82;
+        }
+        .auth-card .callback-status a {
+            color: var(--primary-color);
+            font-weight: 500;
+            text-decoration: underline;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
 </head>
 <body>
-    正在跳转，请稍候...
+    <div class="bg-layer"></div>
+
+    <nav class="navbar">
+        <div class="nav-left">
+            <p class="brand-logo">萌哩</p>
+        </div>
+        <div class="nav-links desktop-only">
+            <a href="https://www.moely.link/" class="nav-link">萌哩主站</a>
+            <a href="https://anime.moely.link/" class="nav-link">萌哩番剧</a>
+        </div>
+        <div class="nav-right">
+            <button id="theme-toggle" class="icon-btn nav-icon-btn" aria-label="切换主题">
+                <span class="material-icons-round">dark_mode</span>
+            </button>
+        </div>
+    </nav>
+
+    <div class="auth-container">
+        <div class="auth-card">
+            <div id="loading-view">
+                <div class="auth-header">
+                    <h2>正在验证</h2>
+                    <p>请稍候，正在准备授权信息...</p>
+                </div>
+            </div>
+
+            <div id="confirm-view" class="hidden">
+                <div class="auth-header">
+                    <h2>授权登录确认</h2>
+                    <p id="target-subtitle">即将登录至 萌哩客户端</p>
+                </div>
+
+                <div class="callback-chip-wrap">
+                    <div class="user-chip">
+                        <span class="material-icons-round">account_circle</span>
+                        <span id="account-email">正在读取账号...</span>
+                    </div>
+                </div>
+
+                <div id="notice-box" class="callback-notice">
+                    <span id="notice-icon" class="material-icons-round">verified_user</span>
+                    <span id="notice-text">为保护您的账号安全，请确保您是通过<strong>官方渠道</strong>下载并安装的应用；切勿向来源不明的第三方客户端授权。</span>
+                </div>
+
+                <p id="status-msg" class="callback-status"></p>
+
+                <div class="actions-right">
+                    <button id="btn-cancel" class="btn-text" type="button">取消</button>
+                    <button id="btn-confirm" class="btn-primary" type="button">确认授权并返回应用</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script type="text/javascript">
-        let redirected = false;
+        let handled = false;
         let activeSession = null;
+
+        const initialParams = new URLSearchParams(window.location.search);
+        const initialRedirect = initialParams.get('redirect') || '';
+        const initialState = initialParams.get('state') || (() => {
+            try {
+                const parsed = new URL(initialRedirect);
+                return parsed.searchParams.get('state') || '';
+            } catch (_) {
+                return '';
+            }
+        })();
+
+        // 立即清理地址栏中的敏感参数（state / code / #access_token）
+        if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
 
         function isLoopbackCallback(value) {
             try {
@@ -25,7 +169,7 @@
         }
 
         function isAllowedRedirect(value) {
-            if (value.startsWith('/')) return true;
+            if (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) return true;
             try {
                 const url = new URL(value);
                 if (url.protocol === 'https:' && (url.hostname === 'moely.link' || url.hostname.endsWith('.moely.link'))) {
@@ -37,7 +181,59 @@
             }
         }
 
+        const isAllowedMoelyRedirect = (value) => {
+            if (!value || typeof value !== 'string') return false;
+            try {
+                const parsed = new URL(value);
+                return parsed.protocol === 'moely:' && parsed.hostname === 'auth-callback' && !parsed.hash;
+            } catch (_) {
+                return false;
+            }
+        };
+
+        function toBase64Url(uint8Array) {
+            let binary = '';
+            for (let i = 0; i < uint8Array.length; i++) {
+                binary += String.fromCharCode(uint8Array[i]);
+            }
+            return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        async function encryptPayloadWithState(session, state) {
+            const encoder = new TextEncoder();
+            const keyMaterial = await crypto.subtle.digest('SHA-256', encoder.encode(state));
+            const aesKey = await crypto.subtle.importKey(
+                'raw',
+                keyMaterial,
+                { name: 'AES-GCM' },
+                false,
+                ['encrypt']
+            );
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const plaintext = encoder.encode(JSON.stringify({
+                access_token: session.access_token,
+                refresh_token: session.refresh_token,
+                ts: Date.now()
+            }));
+            const cipherBuffer = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: iv },
+                aesKey,
+                plaintext
+            );
+            const cipherBytes = new Uint8Array(cipherBuffer);
+            const combined = new Uint8Array(iv.length + cipherBytes.length);
+            combined.set(iv, 0);
+            combined.set(cipherBytes, iv.length);
+            return toBase64Url(combined);
+        }
+
         const sendToDesktop = async (redirectUrl, session) => {
+            const statusEl = document.getElementById('status-msg');
+            const confirmBtn = document.getElementById('btn-confirm');
+            confirmBtn.classList.add('btn-loading');
+            confirmBtn.disabled = true;
+            statusEl.classList.remove('error');
+            statusEl.textContent = '正在向桌面客户端发送授权信息...';
             try {
                 const res = await fetch(redirectUrl, {
                     method: 'POST',
@@ -48,68 +244,167 @@
                     })
                 });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
-                document.body.textContent = '登录授权成功，请返回「萌哩壁纸」客户端（可关闭此页面）。';
+                statusEl.textContent = '登录授权成功，请返回「萌哩壁纸」客户端（可关闭此页面）。';
+                confirmBtn.classList.remove('btn-loading');
             } catch (err) {
                 console.error('Desktop callback failed:', err);
-                document.body.textContent = '授权回传失败，请确认「萌哩壁纸」正在运行后重试。';
+                statusEl.classList.add('error');
+                statusEl.textContent = '授权回传失败，请确认「萌哩壁纸」正在运行后重试。';
+                confirmBtn.classList.remove('btn-loading');
+                confirmBtn.disabled = false;
             }
+        };
+
+        const showClientConfirmation = (session, isMobileApp) => {
+            document.getElementById('loading-view').classList.add('hidden');
+            document.getElementById('confirm-view').classList.remove('hidden');
+
+            const targetSubtitle = document.getElementById('target-subtitle');
+            const accountEmail = document.getElementById('account-email');
+            const statusEl = document.getElementById('status-msg');
+            const confirmBtn = document.getElementById('btn-confirm');
+            const cancelBtn = document.getElementById('btn-cancel');
+
+            targetSubtitle.textContent = isMobileApp
+                ? '即将授权登录至 萌哩手机客户端'
+                : '即将授权登录至 萌哩壁纸';
+            accountEmail.textContent = session?.user?.email || '已登录萌哩账号';
+
+            if (!session?.access_token || !session?.refresh_token) {
+                statusEl.classList.add('error');
+                statusEl.textContent = '未获取到有效登录会话，请重新登录后重试。';
+                confirmBtn.disabled = true;
+                return;
+            }
+
+            if (isMobileApp && !initialState) {
+                statusEl.classList.add('error');
+                statusEl.textContent = '缺少安全校验参数，请从官方客户端重新发起登录。';
+                confirmBtn.disabled = true;
+                return;
+            }
+
+            cancelBtn.onclick = () => {
+                window.location.href = '/';
+            };
+
+            confirmBtn.onclick = async () => {
+                if (isMobileApp) {
+                    confirmBtn.classList.add('btn-loading');
+                    confirmBtn.disabled = true;
+                    statusEl.classList.remove('error');
+                    statusEl.textContent = '正在加密会话并唤起客户端...';
+                    try {
+                        const payload = await encryptPayloadWithState(session, initialState);
+                        const targetUrl = `moely://auth-callback#payload=${payload}`;
+                        if (typeof window.redirectToApp === 'function') {
+                            window.redirectToApp(targetUrl);
+                        } else {
+                            window.location.href = targetUrl;
+                        }
+                        statusEl.textContent = '已发起唤起，若未自动跳转请允许浏览器打开「萌哩」。';
+                        confirmBtn.classList.remove('btn-loading');
+                    } catch (e) {
+                        console.error('Encrypt payload failed:', e);
+                        statusEl.classList.add('error');
+                        statusEl.textContent = '会话加密失败，请重试。';
+                        confirmBtn.classList.remove('btn-loading');
+                        confirmBtn.disabled = false;
+                    }
+                } else {
+                    await sendToDesktop(initialRedirect, session);
+                }
+            };
+        };
+
+        const showWebRedirectNotice = (session, targetUrl) => {
+            document.getElementById('loading-view').classList.add('hidden');
+            document.getElementById('confirm-view').classList.remove('hidden');
+
+            const titleEl = document.querySelector('#confirm-view .auth-header h2');
+            const targetSubtitle = document.getElementById('target-subtitle');
+            const accountEmail = document.getElementById('account-email');
+            const noticeBox = document.getElementById('notice-box');
+            const noticeIcon = document.getElementById('notice-icon');
+            const noticeText = document.getElementById('notice-text');
+            const statusEl = document.getElementById('status-msg');
+            const confirmBtn = document.getElementById('btn-confirm');
+            const cancelBtn = document.getElementById('btn-cancel');
+
+            let targetHost = '萌哩官网';
+            try {
+                if (targetUrl.startsWith('/')) {
+                    targetHost = 'user.moely.link';
+                } else {
+                    targetHost = new URL(targetUrl).hostname;
+                }
+            } catch (_) {}
+
+            titleEl.textContent = '登录成功';
+            targetSubtitle.textContent = `即将返回 ${targetHost}`;
+            accountEmail.textContent = session?.user?.email || '已登录萌哩账号';
+
+            noticeBox.classList.add('info');
+            noticeIcon.textContent = 'check_circle';
+            noticeText.textContent = '已验证登录状态，正在安全跳转。';
+
+            const actionsWrap = document.querySelector('#confirm-view .actions-right');
+            if (actionsWrap) actionsWrap.classList.add('hidden');
+            statusEl.classList.remove('error');
+
+            let secondsLeft = 2;
+            statusEl.textContent = `${secondsLeft} 秒后自动跳转...`;
+            const timer = setInterval(() => {
+                secondsLeft--;
+                if (secondsLeft > 0) {
+                    statusEl.textContent = `${secondsLeft} 秒后自动跳转...`;
+                } else {
+                    clearInterval(timer);
+                    statusEl.textContent = '如果浏览器没有自动跳转，请点击 ';
+                    const fallbackLink = document.createElement('a');
+                    fallbackLink.href = targetUrl;
+                    fallbackLink.textContent = '此处';
+                    statusEl.appendChild(fallbackLink);
+                    window.location.href = targetUrl;
+                }
+            }, 1000);
         };
 
         const doRedirect = async (session = activeSession) => {
-            if (redirected) return;
-            redirected = true;
-            const params = new URLSearchParams(window.location.search);
-            const redirect = params.get('redirect');
-            if (redirect) {
-                if (redirect.startsWith('moely://')) {
-                    let targetUrl = redirect;
+            if (handled) return;
+            handled = true;
+
+            if (initialRedirect) {
+                const isMobile = isAllowedMoelyRedirect(initialRedirect);
+                const isDesktop = isLoopbackCallback(initialRedirect);
+                if (isMobile || isDesktop) {
                     let currentSession = session;
                     if (!currentSession && typeof client !== 'undefined') {
                         const { data } = await client.auth.getSession();
                         currentSession = data?.session || null;
                     }
-                    if (window.location.hash && window.location.hash.includes('access_token')) {
-                        targetUrl = redirect + window.location.hash;
-                    } else if (!redirect.includes('access_token') && currentSession?.access_token && currentSession?.refresh_token) {
-                        targetUrl = `${redirect}#access_token=${currentSession.access_token}&refresh_token=${currentSession.refresh_token}`;
-                    } else if (window.location.hash) {
-                        targetUrl = redirect + window.location.hash;
-                    }
-                    if (typeof window.redirectToApp === 'function') {
-                        window.redirectToApp(targetUrl);
-                    } else {
-                        window.location.href = targetUrl;
-                    }
+                    showClientConfirmation(currentSession, isMobile);
                     return;
                 }
-                if (isLoopbackCallback(redirect)) {
+                if (isAllowedRedirect(initialRedirect)) {
                     let currentSession = session;
                     if (!currentSession && typeof client !== 'undefined') {
                         const { data } = await client.auth.getSession();
                         currentSession = data?.session || null;
                     }
-                    if (currentSession?.access_token && currentSession?.refresh_token) {
-                        await sendToDesktop(redirect, currentSession);
-                    } else {
-                        document.body.textContent = '未获取到有效登录会话，请重新登录后重试。';
-                    }
-                    return;
-                }
-                if (isAllowedRedirect(redirect)) {
-                    window.location.href = redirect;
+                    showWebRedirectNotice(currentSession, initialRedirect);
                     return;
                 }
             }
-            window.location.href = "/";
+            window.location.href = '/';
         };
 
         if (typeof client !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
             const hashParams = new URLSearchParams(window.location.hash.substring(1));
-            const hasCode = params.has('code');
+            const hasCode = initialParams.has('code');
             const hasToken = hashParams.has('access_token') || hashParams.has('id_token');
-            const hasError = params.has('error') || hashParams.has('error') || params.has('error_description') || hashParams.has('error_description');
-            
+            const hasError = initialParams.has('error') || hashParams.has('error') || initialParams.has('error_description') || hashParams.has('error_description');
+
             client.auth.onAuthStateChange((event, session) => {
                 console.log("Callback Auth Event:", event);
                 if (session) activeSession = session;
@@ -121,21 +416,19 @@
             });
 
             if (hasError) {
-                const errorMsg = params.get('error_description') || hashParams.get('error_description') || '登录失败，请稍后重试';
+                const errorMsg = initialParams.get('error_description') || hashParams.get('error_description') || '登录失败，请稍后重试';
                 alert(decodeURIComponent(errorMsg));
-                window.location.href = "/login/";
+                window.location.href = '/login/';
             } else if (!hasCode && !hasToken) {
-                // 如果 URL 中既没有 code 也没有 token，说明不是在做登录回调，直接跳转
                 doRedirect();
             } else {
-                // 兜底超时时间
                 setTimeout(() => {
-                    console.warn("Callback timeout fallback triggered.");
-                    doRedirect();
-                }, 3000);
+                    if (!handled) doRedirect();
+                }, 4000);
             }
         } else {
             doRedirect();
         }
     </script>
 </body>
+</html>
